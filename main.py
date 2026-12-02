@@ -89,7 +89,10 @@ class NaturalFollowup(Star):
         if any(isinstance(f, (CommandFilter, CommandGroupFilter)) for h in handlers for f in h.event_filters):
             return
         config = self.context.get_config(umo=event.unified_msg_origin)
-        if config.get("agent_runner", {}).get("runner_type", "local") != "local":
+        if "agent" in config:
+            if config.get("agent", {}).get("runtime", "astrbot") != "astrbot":
+                return
+        elif config.get("agent_runner", {}).get("runner_type", "local") != "local":
             return
         messages = event.get_messages()
         text = event.get_message_str().strip()
@@ -344,6 +347,7 @@ class NaturalFollowup(Star):
                 try:
                     await batch.original_send(chain)
                 except Exception:
+                    event.set_extra("_natural_followup_delivery_failed", True)
                     self._hide_last_answer(batch)
                     raise
                 # RespondStage 可能经此包装器发送失败提示，不能因此续期会话。
@@ -372,7 +376,7 @@ class NaturalFollowup(Star):
         batch = event.get_extra(KEY)
         if batch is None or not batch.raw_reply:
             return
-        if event.get_extra("_respond_delivery_failed", False):
+        if event.get_extra("_natural_followup_delivery_failed") or event.get_extra("_respond_delivery_failed"):
             self._hide_last_answer(batch)
             self.log("delivery_failed")
             return
